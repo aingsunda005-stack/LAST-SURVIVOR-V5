@@ -73,7 +73,7 @@ const ItemPreview3D: React.FC<{ item: CatalogItem }> = ({ item }) => {
     } else {
       charRig = createCharacterRig({
         characterId: item.characterId || 'char_kael',
-        topId: item.slot === 'top' ? item.id : 'top_barebone_raw',
+        topId: item.slot === 'top' ? item.id : 'top_vanguard',
         pantsId: item.slot === 'pants' ? item.id : 'pants_tactical',
         shoesId: item.slot === 'shoes' ? item.id : 'shoes_combat',
         hatId: item.slot === 'hat' ? item.id : 'hat_none',

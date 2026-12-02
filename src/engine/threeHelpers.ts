@@ -1031,5 +1031,314 @@ export function makeSakuraCourtyardTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export interface OutfitMaterialTexturePair {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+}
+
+export interface OutfitTextureSet {
+  tacticalFabric: OutfitMaterialTexturePair;
+  kevlar: OutfitMaterialTexturePair;
+  matteMetal: OutfitMaterialTexturePair;
+  syntheticLeather: OutfitMaterialTexturePair;
+  rubber: OutfitMaterialTexturePair;
+}
+
+let cachedOutfitTextureSet: OutfitTextureSet | null = null;
+
+function buildCanvasPair(
+  size: number,
+  drawColor: (ctx: CanvasRenderingContext2D, size: number) => void,
+  drawBump: (ctx: CanvasRenderingContext2D, size: number) => void,
+  repeatX = 3,
+  repeatY = 3
+): OutfitMaterialTexturePair {
+  const cColor = document.createElement('canvas');
+  cColor.width = size;
+  cColor.height = size;
+  drawColor(cColor.getContext('2d')!, size);
+  const map = new THREE.CanvasTexture(cColor);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(repeatX, repeatY);
+
+  const cBump = document.createElement('canvas');
+  cBump.width = size;
+  cBump.height = size;
+  drawBump(cBump.getContext('2d')!, size);
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(repeatX, repeatY);
+
+  return { map, bumpMap };
+}
+
+export function getOutfitTextureSet(): OutfitTextureSet | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedOutfitTextureSet) return cachedOutfitTextureSet;
+
+  // 1. Tactical Ripstop Fabric (crisp micro-grid weave + diagonal twill + double-stitched seam bands)
+  const tacticalFabric = buildCanvasPair(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = '#e6e8ec';
+      ctx.fillRect(0, 0, s, s);
+      // Twill diagonal micro-stripes
+      ctx.strokeStyle = 'rgba(185, 194, 206, 0.35)';
+      ctx.lineWidth = 1;
+      for (let i = -s; i < s * 2; i += 6) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + s, s);
+        ctx.stroke();
+      }
+      // Ripstop reinforcement grid
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+      ctx.lineWidth = 1.1;
+      for (let p = 0; p < s; p += 16) {
+        ctx.beginPath();
+        ctx.moveTo(p, 0);
+        ctx.lineTo(p, s);
+        ctx.moveTo(0, p);
+        ctx.lineTo(s, p);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(110, 120, 136, 0.25)';
+      for (let p = 1; p < s; p += 16) {
+        ctx.beginPath();
+        ctx.moveTo(p, 0);
+        ctx.lineTo(p, s);
+        ctx.moveTo(0, p);
+        ctx.lineTo(s, p);
+        ctx.stroke();
+      }
+      // Tailored double-stitch seam lines
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = 'rgba(90, 98, 112, 0.36)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(4, 4, s - 8, s - 8);
+      ctx.setLineDash([]);
+    },
+    (ctx, s) => {
+      const img = ctx.createImageData(s, s);
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          const idx = (y * s + x) * 4;
+          const twill = Math.sin((x + y) * 0.85) * 16;
+          const rip = x % 16 === 0 || y % 16 === 0 ? 34 : 0;
+          const weave = ((x >> 1) + (y >> 1)) % 2 === 0 ? 8 : -8;
+          const v = Math.max(30, Math.min(245, Math.round(132 + twill + rip + weave)));
+          img.data[idx] = v;
+          img.data[idx + 1] = v;
+          img.data[idx + 2] = v;
+          img.data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    },
+    4,
+    4
+  );
+
+  // 2. Kevlar Ballistic Weave (tight interlocking diamond/basketweave pattern)
+  const kevlar = buildCanvasPair(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = '#c4c8d0';
+      ctx.fillRect(0, 0, s, s);
+      const cell = 16;
+      for (let y = 0; y < s; y += cell) {
+        for (let x = 0; x < s; x += cell) {
+          const odd = ((x / cell) + (y / cell)) % 2 === 0;
+          ctx.fillStyle = odd ? '#e4e7ec' : '#969da8';
+          ctx.fillRect(x + 1, y + 1, cell - 2, cell * 0.45);
+          ctx.fillStyle = odd ? '#969da8' : '#d5d9e0';
+          ctx.fillRect(x + 1, y + cell * 0.5, cell - 2, cell * 0.45);
+        }
+      }
+      ctx.strokeStyle = 'rgba(40, 46, 58, 0.28)';
+      ctx.lineWidth = 1;
+      for (let i = -s; i < s * 2; i += 16) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + s, s);
+        ctx.moveTo(i + s, 0);
+        ctx.lineTo(i, s);
+        ctx.stroke();
+      }
+    },
+    (ctx, s) => {
+      const img = ctx.createImageData(s, s);
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          const idx = (y * s + x) * 4;
+          const gx = Math.sin((x / 16) * Math.PI * 2);
+          const gy = Math.sin((y / 16) * Math.PI * 2);
+          const checker = (((x >> 3) + (y >> 3)) & 1) === 0 ? 1 : -1;
+          const v = Math.max(25, Math.min(245, Math.round(135 + checker * (gx * 32 - gy * 24))));
+          img.data[idx] = v;
+          img.data[idx + 1] = v;
+          img.data[idx + 2] = v;
+          img.data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    },
+    5,
+    5
+  );
+
+  // 3. Matte Brushed / Parkerized Armor Metal
+  const matteMetal = buildCanvasPair(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = '#dde2e8';
+      ctx.fillRect(0, 0, s, s);
+      let seed = 41923;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      for (let y = 0; y < s; y += 2) {
+        const shade = 205 + Math.floor(rand() * 34);
+        ctx.fillStyle = `rgba(${shade},${shade + 2},${shade + 5},0.34)`;
+        ctx.fillRect(0, y, s, 1);
+      }
+      for (let i = 0; i < 450; i++) {
+        const v = 175 + Math.floor(rand() * 55);
+        ctx.fillStyle = `rgba(${v},${v + 2},${v + 4},0.22)`;
+        ctx.fillRect(rand() * s, rand() * s, 8 + rand() * 28, 1);
+      }
+    },
+    (ctx, s) => {
+      const img = ctx.createImageData(s, s);
+      let seed = 77119;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      for (let y = 0; y < s; y++) {
+        const streak = (rand() - 0.5) * 18;
+        for (let x = 0; x < s; x++) {
+          const idx = (y * s + x) * 4;
+          const micro = (rand() - 0.5) * 12;
+          const v = Math.max(60, Math.min(220, Math.round(132 + streak + micro)));
+          img.data[idx] = v;
+          img.data[idx + 1] = v;
+          img.data[idx + 2] = v;
+          img.data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    },
+    2,
+    2
+  );
+
+  // 4. Synthetic Leather (pebbled grain + stitched edge border)
+  const syntheticLeather = buildCanvasPair(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = '#cfcac2';
+      ctx.fillRect(0, 0, s, s);
+      let seed = 55391;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      for (let i = 0; i < 950; i++) {
+        const x = rand() * s;
+        const y = rand() * s;
+        const r = 1.5 + rand() * 3.5;
+        const lum = 165 + Math.floor(rand() * 68);
+        ctx.fillStyle = `rgba(${lum},${lum - 4},${lum - 8},0.42)`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(72, 62, 54, 0.32)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 40; i++) {
+        ctx.beginPath();
+        ctx.moveTo(rand() * s, rand() * s);
+        ctx.lineTo(rand() * s, rand() * s);
+        ctx.stroke();
+      }
+    },
+    (ctx, s) => {
+      const img = ctx.createImageData(s, s);
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          const idx = (y * s + x) * 4;
+          const p1 = Math.sin(x * 0.72 + Math.cos(y * 0.65) * 1.4);
+          const p2 = Math.cos(y * 0.78 - Math.sin(x * 0.58) * 1.4);
+          const v = Math.max(40, Math.min(240, Math.round(135 + (p1 + p2) * 26)));
+          img.data[idx] = v;
+          img.data[idx + 1] = v;
+          img.data[idx + 2] = v;
+          img.data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    },
+    3,
+    3
+  );
+
+  // 5. Tactical Molded Rubber (chevron & ribbed grip tread)
+  const rubber = buildCanvasPair(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = '#c8cdd4';
+      ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#aeb5bf';
+      for (let y = 0; y < s; y += 16) {
+        ctx.fillRect(0, y, s, 7);
+      }
+      ctx.strokeStyle = 'rgba(72, 78, 88, 0.32)';
+      ctx.lineWidth = 2;
+      for (let x = 0; x < s; x += 32) {
+        for (let y = 0; y < s; y += 32) {
+          ctx.beginPath();
+          ctx.moveTo(x, y + 16);
+          ctx.lineTo(x + 16, y);
+          ctx.lineTo(x + 32, y + 16);
+          ctx.stroke();
+        }
+      }
+    },
+    (ctx, s) => {
+      const img = ctx.createImageData(s, s);
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          const idx = (y * s + x) * 4;
+          const rib = Math.sin((y / 16) * Math.PI * 2) * 32;
+          const chev = Math.sin(((Math.abs((x % 32) - 16) + (y % 32)) / 32) * Math.PI * 4) * 18;
+          const v = Math.max(30, Math.min(245, Math.round(132 + rib + chev)));
+          img.data[idx] = v;
+          img.data[idx + 1] = v;
+          img.data[idx + 2] = v;
+          img.data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    },
+    3,
+    3
+  );
+
+  cachedOutfitTextureSet = {
+    tacticalFabric,
+    kevlar,
+    matteMetal,
+    syntheticLeather,
+    rubber,
+  };
+  return cachedOutfitTextureSet;
+}
+
+
 
 

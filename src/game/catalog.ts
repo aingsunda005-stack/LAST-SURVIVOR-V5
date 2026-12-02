@@ -367,11 +367,11 @@ const RAW_CATALOG_ITEMS: Omit<CatalogItem, 'image'>[] = [
   // Outfits (Tops, Pants, Shoes, Hats)
   {
     id: 'top_vanguard',
-    name: 'Vanguard Open-Rib Harness',
+    name: 'Vanguard Tactical Combat Rig',
     category: 'Outfit',
     rarity: 'Common',
     priceCoins: 0,
-    description: 'Harness taktis Barebone berpelat bahu amber dengan tulang rusuk dan vertebra terekspos.',
+    description: 'Seragam tempur taktis penuh berlengan panjang dengan panel Kevlar, pelat pelindung dada anatomis, dan bantalan siku karet.',
     primaryColor: '#273244',
     accentColor: '#f59e0b',
     slot: 'top',

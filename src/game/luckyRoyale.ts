@@ -395,7 +395,7 @@ export const LUCKY_ROYALE_EVENTS: LuckyRoyaleEventDef[] = [
     },
     partnerEquipped: {
       characterId: 'char_nyx',
-      topId: 'top_barebone_raw',
+      topId: 'top_vanguard',
       pantsId: 'pants_tactical',
       shoesId: 'shoes_combat',
       hatId: 'hat_none',

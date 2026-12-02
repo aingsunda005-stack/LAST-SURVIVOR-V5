@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { CATALOG_ITEMS, CHARACTERS, WEAPONS } from '../game/catalog';
 import { EquippedLoadout, ScopeId } from '../game/types';
-import { makeBoneTexture, makeContactShadowTexture } from './threeHelpers';
+import {
+  getOutfitTextureSet,
+  makeBoneTexture,
+  makeContactShadowTexture,
+} from './threeHelpers';
 import {
   BareboneAnimationState,
   BareboneGender,
@@ -9,6 +13,18 @@ import {
   createBareboneSkinnedRig,
   updateBareboneSkeletonPose,
 } from './bareboneSystem';
+import {
+  PantsOutfitStyle,
+  TopOutfitStyle,
+  buildGeometryFromSkinnedData,
+  buildGeometryFromStaticData,
+  getCachedCombatBootData,
+  getCachedSkinnedBeltData,
+  getCachedSkinnedChestArmorData,
+  getCachedSkinnedPantsData,
+  getCachedSkinnedTopData,
+  getCachedTacticalGloveData,
+} from './outfitSystem';
 
 let sharedShadowTex: THREE.CanvasTexture | null = null;
 let sharedBoneTex: THREE.CanvasTexture | null = null;
@@ -361,28 +377,93 @@ export function createCharacterRig(
   const topColor = topItem?.primaryColor || charDef.primaryColor;
   const accentColor = isTeammate ? '#38bdf8' : topItem?.accentColor || charDef.accentColor;
   const pantsColor = pantsItem?.primaryColor || '#1f2937';
-  const bootColor = shoesItem?.primaryColor || '#111827';
+  const pantsAccentColor = pantsItem?.accentColor || '#475569';
+  const bootColor = shoesItem?.primaryColor || '#141923';
+  const bootAccentColor = shoesItem?.accentColor || accentColor;
 
-  const armorMat = new THREE.MeshStandardMaterial({
+  const outfitTex = getOutfitTextureSet();
+
+  const tacticalFabricMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(topColor),
-    roughness: 0.52,
-    metalness: 0.26,
+    map: outfitTex?.tacticalFabric.map ?? null,
+    bumpMap: outfitTex?.tacticalFabric.bumpMap ?? null,
+    bumpScale: 0.015,
+    roughness: 0.84,
+    metalness: 0.04,
   });
+
+  const kevlarMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(topColor).lerp(new THREE.Color('#181d26'), 0.42),
+    map: outfitTex?.kevlar.map ?? null,
+    bumpMap: outfitTex?.kevlar.bumpMap ?? null,
+    bumpScale: 0.02,
+    roughness: 0.58,
+    metalness: 0.14,
+  });
+
+  const matteMetalMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#2d3644').lerp(new THREE.Color(accentColor), 0.18),
+    map: outfitTex?.matteMetal.map ?? null,
+    bumpMap: outfitTex?.matteMetal.bumpMap ?? null,
+    bumpScale: 0.008,
+    roughness: 0.38,
+    metalness: 0.76,
+  });
+
+  const syntheticLeatherMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#241d19').lerp(new THREE.Color(bootColor), 0.45),
+    map: outfitTex?.syntheticLeather.map ?? null,
+    bumpMap: outfitTex?.syntheticLeather.bumpMap ?? null,
+    bumpScale: 0.016,
+    roughness: 0.5,
+    metalness: 0.1,
+  });
+
+  const rubberMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#15181e'),
+    map: outfitTex?.rubber.map ?? null,
+    bumpMap: outfitTex?.rubber.bumpMap ?? null,
+    bumpScale: 0.022,
+    roughness: 0.88,
+    metalness: 0.03,
+  });
+
   const accentMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(accentColor),
-    roughness: 0.26,
-    metalness: 0.72,
+    map: outfitTex?.matteMetal.map ?? null,
+    bumpMap: outfitTex?.matteMetal.bumpMap ?? null,
+    bumpScale: 0.007,
+    roughness: 0.32,
+    metalness: 0.68,
   });
-  const pantsMat = new THREE.MeshStandardMaterial({
+
+  const pantsFabricMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(pantsColor),
-    roughness: 0.82,
-    metalness: 0.08,
+    map: outfitTex?.tacticalFabric.map ?? null,
+    bumpMap: outfitTex?.tacticalFabric.bumpMap ?? null,
+    bumpScale: 0.016,
+    roughness: 0.85,
+    metalness: 0.04,
   });
-  const bootMat = new THREE.MeshStandardMaterial({
+
+  const pantsKevlarMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(pantsColor).lerp(new THREE.Color(pantsAccentColor), 0.35),
+    map: outfitTex?.kevlar.map ?? null,
+    bumpMap: outfitTex?.kevlar.bumpMap ?? null,
+    bumpScale: 0.02,
+    roughness: 0.56,
+    metalness: 0.14,
+  });
+
+  const bootLeatherMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(bootColor),
-    roughness: 0.72,
-    metalness: 0.16,
+    map: outfitTex?.syntheticLeather.map ?? null,
+    bumpMap: outfitTex?.syntheticLeather.bumpMap ?? null,
+    bumpScale: 0.016,
+    roughness: 0.5,
+    metalness: 0.12,
   });
+
   const visorMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(isTeammate ? '#38bdf8' : charDef.visorColor),
     emissive: new THREE.Color(isTeammate ? '#0ea5e9' : charDef.visorColor),
@@ -390,15 +471,16 @@ export function createCharacterRig(
     roughness: 0.12,
     metalness: 0.82,
   });
+
   const darkMat = new THREE.MeshStandardMaterial({
     color: 0x161922,
-    roughness: 0.75,
-    metalness: 0.15,
+    map: outfitTex?.tacticalFabric.map ?? null,
+    roughness: 0.78,
+    metalness: 0.12,
   });
 
   const { bones } = barebone;
   const isFemale = gender === 'female';
-  const chestW = isFemale ? 0.31 : 0.38;
   const chestD = isFemale ? 0.22 : 0.255;
 
   const isShadowJacket =
@@ -409,201 +491,203 @@ export function createCharacterRig(
       equipped.topId === 'top_booyah_sakura' ||
       equipped.topId === 'top_sakura_ronin');
 
-  // Helper to orient sleeve/leg cylinder meshes cleanly along a bone-to-child offset vector
-  const addBoneOrientedLimbArmor = (
-    parentBone: THREE.Bone,
-    childBone: THREE.Bone,
-    rTop: number,
-    rBot: number,
-    lenFrac: number,
-    mat: THREE.Material
-  ) => {
-    const offset = childBone.position.clone();
-    const len = offset.length();
-    if (len < 0.02) return;
-    const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(rTop, rBot, len * lenFrac, 10),
-      mat
-    );
-    mesh.position.copy(offset).multiplyScalar(0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), offset.clone().normalize());
-    parentBone.add(mesh);
+  const topStyle: TopOutfitStyle =
+    equipped.topId === 'top_sakura_ronin'
+      ? 'sakura_ronin'
+      : isShadowJacket
+      ? 'shadow_jacket'
+      : 'tactical';
+
+  const pantsStyle: PantsOutfitStyle =
+    equipped.pantsId === 'pants_hakama_sakura'
+      ? 'hakama'
+      : equipped.pantsId === 'pants_cobalt_strike' || equipped.pantsId === 'pants_tactical'
+      ? 'cargo_strike'
+      : 'tactical';
+
+  const bindOutfitSkinnedMesh = (
+    name: string,
+    geometry: THREE.BufferGeometry,
+    materials: THREE.Material[]
+  ): THREE.SkinnedMesh => {
+    const mesh = new THREE.SkinnedMesh(geometry, materials);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    barebone.root.add(mesh);
+    mesh.bind(barebone.skeleton, barebone.skinnedMesh.bindMatrix);
     return mesh;
   };
 
   // =========================================================================
-  // 1. TORSO / SHIRT / JACKET / ARMOR (Attached to Spine_01, Spine_02, Arms)
+  // 1. SCULPTED FULL-BODY UPPER OUTFIT + CHEST ARMOR (Skinned to 29-Bone Rig)
   // =========================================================================
   if (!isPureRawBarebone) {
     if (!isRawTop) {
-      if (isShadowJacket) {
-        const neonGlowMat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color(accentColor),
-          emissive: new THREE.Color(accentColor),
-          emissiveIntensity: 1.0,
-          roughness: 0.22,
-          metalness: 0.55,
-        });
-        const shirtMesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(chestW * 0.48, chestW * 0.4, 0.32, 12),
-          darkMat
-        );
-        shirtMesh.scale.set(1.0, 1.0, chestD / chestW);
-        shirtMesh.position.set(0, 0.04, 0);
-        bones.Spine_01.add(shirtMesh);
+      const topTrimMat = isShadowJacket
+        ? new THREE.MeshStandardMaterial({
+            color: new THREE.Color(accentColor),
+            emissive: new THREE.Color(accentColor),
+            emissiveIntensity: 0.48,
+            map: outfitTex?.matteMetal.map ?? null,
+            roughness: 0.3,
+            metalness: 0.58,
+          })
+        : accentMat;
 
-        const jacketShell = new THREE.Mesh(
-          new THREE.BoxGeometry(chestW * 1.04, 0.31, chestD * 1.04),
-          armorMat
-        );
-        jacketShell.position.set(0, -0.02, 0);
-        const collar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.115, 0.135, 0.095, 10, 1, true),
-          armorMat
-        );
-        collar.material.side = THREE.DoubleSide;
-        collar.position.set(0, 0.13, -0.01);
-        const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.26, 0.025), neonGlowMat);
-        trimL.position.set(chestW * 0.28, -0.01, chestD * 0.53);
-        const trimR = trimL.clone();
-        trimR.position.x = -chestW * 0.28;
-        bones.Spine_02.add(jacketShell, collar, trimL, trimR);
+      const rightSleeveContrastMat =
+        equipped.topId === 'top_shadow_strike'
+          ? new THREE.MeshStandardMaterial({
+              color: 0xe2e8f0,
+              map: outfitTex?.tacticalFabric.map ?? null,
+              bumpMap: outfitTex?.tacticalFabric.bumpMap ?? null,
+              bumpScale: 0.015,
+              roughness: 0.78,
+              metalness: 0.06,
+            })
+          : tacticalFabricMat;
 
-        // Sleeves attached cleanly to UpperArm & Forearm bones
-        addBoneOrientedLimbArmor(bones.Left_UpperArm, bones.Left_Forearm, 0.06, 0.052, 0.92, armorMat);
-        addBoneOrientedLimbArmor(bones.Left_Forearm, bones.Left_Hand, 0.05, 0.04, 0.88, armorMat);
-        const rSleeveMat =
-          equipped.topId === 'top_shadow_strike'
-            ? new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.22 })
-            : armorMat;
-        addBoneOrientedLimbArmor(bones.Right_UpperArm, bones.Right_Forearm, 0.06, 0.052, 0.92, rSleeveMat);
-        addBoneOrientedLimbArmor(bones.Right_Forearm, bones.Right_Hand, 0.05, 0.04, 0.88, armorMat);
+      const topGeo = buildGeometryFromSkinnedData(getCachedSkinnedTopData(gender, topStyle));
+      bindOutfitSkinnedMesh('OutfitTopShirt', topGeo, [
+        tacticalFabricMat, // 0: Tactical Fabric Shirt & Sleeves
+        kevlarMat, // 1: Kevlar Shoulder Yoke
+        topTrimMat, // 2: Collar, Placket & Cuff Trim
+        rubberMat, // 3: Molded Rubber Elbow Pad
+        matteMetalMat, // 4: Matte Metal Elbow Cap
+        rightSleeveContrastMat, // 5: Shadow Strike Asymmetric Sleeve
+      ]);
 
-        if (equipped.topId === 'top_sakura_ronin') {
-          const obi = new THREE.Mesh(new THREE.BoxGeometry(chestW * 0.96, 0.085, chestD * 1.02), accentMat);
-          obi.position.set(0, -0.04, 0);
-          bones.Spine.add(obi);
-        }
-      } else {
-        // Tactical combat shirt / harness plates attached cleanly to Spine_01 / Spine_02 / Shoulders
-        const torsoVest = new THREE.Mesh(
-          new THREE.BoxGeometry(chestW * 0.92, 0.28, chestD * 0.98),
-          armorMat
-        );
-        torsoVest.position.set(0, -0.01, 0);
-        const chestBadge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.075, 0.028), accentMat);
-        chestBadge.position.set(0, 0.03, chestD * 0.51);
-        bones.Spine_02.add(torsoVest, chestBadge);
-
-        const pauldronGeo = new THREE.SphereGeometry(0.066, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55);
-        const pL = new THREE.Mesh(pauldronGeo, accentMat);
-        pL.position.set(0.015, 0.01, 0);
-        pL.rotation.z = -0.35;
-        bones.Left_UpperArm.add(pL);
-        const pR = new THREE.Mesh(pauldronGeo, accentMat);
-        pR.position.set(-0.015, 0.01, 0);
-        pR.rotation.z = 0.35;
-        bones.Right_UpperArm.add(pR);
-
-        addBoneOrientedLimbArmor(bones.Left_UpperArm, bones.Left_Forearm, 0.056, 0.048, 0.85, armorMat);
-        addBoneOrientedLimbArmor(bones.Right_UpperArm, bones.Right_Forearm, 0.056, 0.048, 0.85, armorMat);
-      }
+      // Contoured Kevlar Plate Carrier + Curved Matte Metal Chest Plates + Shoulder Pauldrons
+      const baseArmorGeo = buildGeometryFromSkinnedData(getCachedSkinnedChestArmorData(gender, 0));
+      bindOutfitSkinnedMesh('OutfitChestArmor', baseArmorGeo, [
+        kevlarMat, // 0: Kevlar Carrier & Shoulder Straps
+        matteMetalMat, // 1: Matte Metal SAPI Plates & Pauldron Caps
+        accentMat, // 2: Bevel Trim & Buckles
+      ]);
     }
 
-    // Modular Armor Vest slot (Armor customization)
+    // Modular Armor Vest slot (Armor customization layered outside base outfit with zero clipping)
     if (armorItem) {
-      const vestMat = new THREE.MeshStandardMaterial({
+      const vestKevlarMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(armorItem.primaryColor).lerp(new THREE.Color('#181c24'), 0.25),
+        map: outfitTex?.kevlar.map ?? null,
+        bumpMap: outfitTex?.kevlar.bumpMap ?? null,
+        bumpScale: 0.02,
+        roughness: 0.54,
+        metalness: 0.16,
+      });
+      const vestMetalMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(armorItem.primaryColor),
-        roughness: 0.44,
-        metalness: 0.42,
+        map: outfitTex?.matteMetal.map ?? null,
+        bumpMap: outfitTex?.matteMetal.bumpMap ?? null,
+        bumpScale: 0.009,
+        roughness: 0.36,
+        metalness: 0.75,
       });
       const vestTrimMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(armorItem.accentColor),
+        map: outfitTex?.matteMetal.map ?? null,
         roughness: 0.3,
         metalness: 0.72,
       });
-      const plate = new THREE.Mesh(
-        new THREE.BoxGeometry(chestW * 1.06, 0.28, chestD * 1.1),
-        vestMat
+      const extraArmorGeo = buildGeometryFromSkinnedData(
+        getCachedSkinnedChestArmorData(gender, isRawTop ? 0 : 0.012)
       );
-      plate.position.set(0, -0.02, 0.005);
-      const rigBar = new THREE.Mesh(new THREE.BoxGeometry(chestW * 0.6, 0.04, chestD * 1.15), vestTrimMat);
-      rigBar.position.set(0, 0.02, 0.01);
-      bones.Spine_02.add(plate, rigBar);
+      bindOutfitSkinnedMesh('OutfitModularArmor', extraArmorGeo, [
+        vestKevlarMat,
+        vestMetalMat,
+        vestTrimMat,
+      ]);
     }
 
     // =======================================================================
-    // 2. PANTS & UTILITY BELT (Attached to Hips, Thighs, Calves)
+    // 2. FULL-LENGTH PANTS + KNEE ARMOR + SYNTHETIC LEATHER BELT & POUCHES
     // =======================================================================
     if (!isRawPants) {
-      const waistW = isFemale ? 0.295 : 0.34;
-      const waistD = isFemale ? 0.22 : 0.23;
-      const hipBrief = new THREE.Mesh(new THREE.BoxGeometry(waistW, 0.14, waistD), pantsMat);
-      hipBrief.position.set(0, 0.0, 0);
-      const belt = new THREE.Mesh(new THREE.BoxGeometry(waistW * 1.04, 0.048, waistD * 1.06), bootMat);
-      belt.position.set(0, 0.06, 0);
-      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.052, 0.03), accentMat);
-      buckle.position.set(0, 0.06, waistD * 0.54);
-      bones.Hips.add(hipBrief, belt, buckle);
+      const pantsGeo = buildGeometryFromSkinnedData(getCachedSkinnedPantsData(gender, pantsStyle));
+      bindOutfitSkinnedMesh('OutfitFullPants', pantsGeo, [
+        pantsFabricMat, // 0: Tactical Fabric Trousers
+        pantsKevlarMat, // 1: Kevlar Thigh Cargo & Shin Guards
+        rubberMat, // 2: Molded Rubber Knee Armor Pad
+        matteMetalMat, // 3: Matte Metal Knee Cap & Trim
+      ]);
 
-      const thighR = isFemale ? 0.084 : 0.089;
-      const calfR = isFemale ? 0.058 : 0.063;
-      addBoneOrientedLimbArmor(bones.Left_Thigh, bones.Left_Knee, thighR, thighR * 0.8, 0.94, pantsMat);
-      addBoneOrientedLimbArmor(bones.Right_Thigh, bones.Right_Knee, thighR, thighR * 0.8, 0.94, pantsMat);
-      addBoneOrientedLimbArmor(bones.Left_Knee, bones.Left_Ankle, calfR * 1.05, calfR * 0.78, 0.92, pantsMat);
-      addBoneOrientedLimbArmor(bones.Right_Knee, bones.Right_Ankle, calfR * 1.05, calfR * 0.78, 0.92, pantsMat);
+      const beltGeo = buildGeometryFromSkinnedData(getCachedSkinnedBeltData(gender));
+      bindOutfitSkinnedMesh('OutfitUtilityBelt', beltGeo, [
+        syntheticLeatherMat, // 0: Synthetic Leather Belt
+        matteMetalMat, // 1: Matte Metal Cobra Buckle
+        kevlarMat, // 2: Kevlar Tactical Pouches
+      ]);
     }
 
     // =======================================================================
-    // 3. SHOES / COMBAT BOOTS (Attached to Left_Foot & Right_Foot, sole y=0)
+    // 3. SCULPTED MULTI-MATERIAL COMBAT BOOTS (Left_Foot & Right_Foot, sole y=0)
     // =======================================================================
     if (!isRawShoes) {
       const isNeonBoot = equipped.shoesId === 'shoes_shadow_strike';
-      const soleMat = isNeonBoot
+      const bootAccentMat = isNeonBoot
         ? new THREE.MeshStandardMaterial({
-            color: new THREE.Color(shoesItem?.accentColor || '#c084fc'),
-            emissive: new THREE.Color(shoesItem?.accentColor || '#a855f7'),
-            emissiveIntensity: 1.0,
-            roughness: 0.25,
-            metalness: 0.4,
+            color: new THREE.Color(bootAccentColor),
+            emissive: new THREE.Color(bootAccentColor),
+            emissiveIntensity: 0.9,
+            roughness: 0.28,
+            metalness: 0.45,
           })
-        : bootMat;
-      const footLen = isFemale ? 0.23 : 0.252;
-      const footW = isFemale ? 0.098 : 0.108;
-
-      [bones.Left_Foot, bones.Right_Foot].forEach((fBone) => {
-        const upper = new THREE.Mesh(new THREE.BoxGeometry(footW, 0.068, footLen), bootMat);
-        upper.position.set(0, 0.012, 0.032);
-        const sole = new THREE.Mesh(new THREE.BoxGeometry(footW * 1.06, 0.024, footLen * 1.04), soleMat);
-        sole.position.set(0, -0.024, 0.032);
-        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.09, 10), bootMat);
-        cuff.position.set(0, 0.075, -0.055);
-        fBone.add(upper, sole, cuff);
+        : new THREE.MeshStandardMaterial({
+            color: new THREE.Color(bootAccentColor),
+            map: outfitTex?.matteMetal.map ?? null,
+            roughness: 0.36,
+            metalness: 0.72,
+          });
+      const bootMats = [
+        bootLeatherMat, // 0: Synthetic Leather Toe Cap & Upper
+        rubberMat, // 1: Molded Rubber Outsole
+        kevlarMat, // 2: Kevlar/Fabric Padded Ankle Collar
+        bootAccentMat, // 3: Matte Metal Welt / Speed-Lace Trim
+      ];
+      const bootData = getCachedCombatBootData(gender);
+      [bones.Left_Foot, bones.Right_Foot].forEach((fBone, idx) => {
+        const bootMesh = new THREE.Mesh(buildGeometryFromStaticData(bootData), bootMats);
+        bootMesh.name = idx === 0 ? 'LeftCombatBoot' : 'RightCombatBoot';
+        bootMesh.castShadow = true;
+        bootMesh.receiveShadow = true;
+        fBone.add(bootMesh);
       });
     }
 
     // =======================================================================
-    // 4. GLOVES (Attached to Left_Hand & Right_Hand)
+    // 4. SCULPTED TACTICAL GLOVES (Left_Hand & Right_Hand)
     // =======================================================================
     if (glovesItem) {
-      const gloveMat = new THREE.MeshStandardMaterial({
+      const gloveLeatherMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(glovesItem.primaryColor),
-        roughness: 0.62,
-        metalness: 0.25,
+        map: outfitTex?.syntheticLeather.map ?? null,
+        bumpMap: outfitTex?.syntheticLeather.bumpMap ?? null,
+        bumpScale: 0.015,
+        roughness: 0.52,
+        metalness: 0.14,
       });
-      const gloveAccent = new THREE.MeshStandardMaterial({
+      const gloveKevlarMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(glovesItem.primaryColor).lerp(new THREE.Color('#181c24'), 0.3),
+        map: outfitTex?.kevlar.map ?? null,
+        roughness: 0.58,
+        metalness: 0.16,
+      });
+      const gloveMetalMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(glovesItem.accentColor),
-        roughness: 0.3,
-        metalness: 0.65,
+        map: outfitTex?.matteMetal.map ?? null,
+        roughness: 0.32,
+        metalness: 0.74,
       });
-      [
-        [bones.Left_Hand, bones.Left_Fingers, 1],
-        [bones.Right_Hand, bones.Right_Fingers, -1],
-      ].forEach(([hBone, fBone]) => {
-        addBoneOrientedLimbArmor(hBone as THREE.Bone, fBone as THREE.Bone, 0.036, 0.032, 0.72, gloveMat);
-        const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.024, 0.05), gloveAccent);
-        knuckle.position.set(0, 0.01, 0);
-        (hBone as THREE.Bone).add(knuckle);
+      const gloveMats = [gloveLeatherMat, gloveKevlarMat, gloveMetalMat];
+      const gloveData = getCachedTacticalGloveData(gender);
+      [bones.Left_Hand, bones.Right_Hand].forEach((hBone, idx) => {
+        const gMesh = new THREE.Mesh(buildGeometryFromStaticData(gloveData), gloveMats);
+        gMesh.name = idx === 0 ? 'LeftTacticalGlove' : 'RightTacticalGlove';
+        gMesh.castShadow = true;
+        gMesh.receiveShadow = true;
+        hBone.add(gMesh);
       });
     }
   }
@@ -898,6 +982,9 @@ export function updateCharacterPose(
     case 'crouch':
     case 'crouching':
       mappedState = 'crouching';
+      break;
+    case 'prone':
+      mappedState = 'prone';
       break;
     case 'downed':
     case 'death':
